@@ -1,0 +1,45 @@
+{
+ "truth": {
+  "ETC_step_change_p50_dB": 0.10310792776999733,
+  "p99_dB": 2.3992753511223786,
+  "max_dB": 9.016582013067275,
+  "n_gt_3dB": 24
+ },
+ "lac_mean": {
+  "ETC_step_change_p50_dB": 0.08831205084342741,
+  "p99_dB": 4.901775751563902,
+  "max_dB": 14.56405217253884,
+  "n_gt_3dB": 65,
+  "ETC_err_vs_truth_mean_dB": 2.5142240304098276
+ },
+ "lac_origsort": {
+  "ETC_step_change_p50_dB": 0.095813267842491,
+  "p99_dB": 4.321456323002298,
+  "max_dB": 14.56405217253884,
+  "n_gt_3dB": 59,
+  "ETC_err_vs_truth_mean_dB": 3.0800694620358766
+ },
+ "lac_reverse": {
+  "ETC_step_change_p50_dB": 0.08479723761636748,
+  "p99_dB": 3.322798245709353,
+  "max_dB": 13.429398739266873,
+  "n_gt_3dB": 46,
+  "ETC_err_vs_truth_mean_dB": 2.8176197445309517
+ },
+ "joint": {
+  "ETC_step_change_p50_dB": 0.0946938885354296,
+  "p99_dB": 2.4697933128344096,
+  "max_dB": 10.657401612052098,
+  "n_gt_3dB": 21,
+  "ETC_err_vs_truth_mean_dB": 1.5811175388317995
+ },
+ "order_sensitivity_lac_mean_vs_reverse_NMSE_dB": {
+  "median": -1.8864044544528327,
+  "max": -0.9261337146215682
+ },
+ "order_sensitivity_lac_mean_vs_origsort_NMSE_dB": {
+  "median": -7.047685001238962,
+  "max": -4.1456004507148725,
+  "n_steps_differ": 233
+ }
+}
