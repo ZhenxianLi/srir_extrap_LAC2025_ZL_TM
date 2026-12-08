@@ -1,0 +1,14 @@
+lac beats no_extrap on abs_level: 69% of pairs
+lac beats no_extrap on abs_toa: 99% of pairs
+lac beats no_extrap on ds_doa_err_deg: 94% of pairs
+lac beats no_extrap on colouration_db: 45% of pairs
+lac beats no_extrap on abs_E_low: 65% of pairs
+lac beats no_extrap on abs_E_high: 67% of pairs
+lac beats no_extrap on doa_err_63: 44% of pairs
+lac beats no_extrap on doa_err_125: 67% of pairs
+lac beats no_extrap on doa_err_250: 85% of pairs
+lac beats no_extrap on doa_err_500: 85% of pairs
+lac beats no_extrap on doa_err_1000: 87% of pairs
+lac beats no_extrap on doa_err_2000: 83% of pairs
+lac beats no_extrap on doa_err_4000: 85% of pairs
+lac beats no_extrap on doa_err_8000: 83% of pairs
