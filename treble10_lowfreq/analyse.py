@@ -16,8 +16,8 @@ for j, d in enumerate(dists):
             v = np.array([[f(p[b][key]) for b in bands] for p in R[d][m]])
             med = np.median(v, 0); q1, q3 = np.percentile(v, [25, 75], 0)
             x = np.arange(len(bands))
-            ax[i, j].plot(x, med, 'o-', color=cols[m], label=m)
-            ax[i, j].fill_between(x, q1, q3, color=cols[m], alpha=0.12)
+            ax[i, j].plot(x, med, 'o-', color=cols.get(m), label=m)
+            ax[i, j].fill_between(x, q1, q3, color=cols.get(m), alpha=0.12)
             if i < 2:
                 rows.append((d, m, key, med))
     ax[0, j].set_title(f'extrapolation distance {d} m')
@@ -28,12 +28,13 @@ for j, d in enumerate(dists):
         ax[i, j].grid(alpha=.3)
     ax[2, j].set_xticks(range(len(bands))); ax[2, j].set_xticklabels(bands); ax[2, j].set_xlabel('octave band [Hz]')
 ax[0, 0].legend(fontsize=8)
-fig.suptitle('SRIR extrapolation error by octave band (SIMULATED shoebox ISM stand-in for Treble10; shaded = modal region < ~120 Hz Schroeder)', fontsize=9)
+REAL = 'treble10' in D
+fig.suptitle('SRIR extrapolation error by octave band (' + ('REAL Treble10 rir_hoa8 ' + D if REAL else 'SIMULATED shoebox ISM stand-in for Treble10') + ')', fontsize=9)
 fig.tight_layout()
 fig.savefig(D + '/band_errors.png', dpi=130)
 
 with open(D + '/summary.md', 'w') as f:
-    f.write('Median over pairs (n per distance in metrics_raw.json). SIMULATED data, not Treble10.\n\n')
+    f.write('Median over pairs (n per distance in metrics_raw.json). ' + ('REAL Treble10 rir_hoa8.' if REAL else 'SIMULATED data, not Treble10.') + '\n\n')
     for key in ('nmse_w', 'dL'):
         f.write(f'\n### {key} (dB){" — absolute" if key=="dL" else ""}\n\n| dist | method | ' + ' | '.join(bands) + ' |\n|' + '---|' * (len(bands) + 2) + '\n')
         for d, m, k, med in rows:

@@ -150,15 +150,29 @@ def extrap_sdm_eq(As, A0, tw=0.02):
     return out
 
 
-def extrap_gf(A, rx0, rx1, src_est, K=20):
-    """Geometry-free arrival remapping from branch claude/geomfree-extrap
-    (gf_extrap_upstream.py), run at order 8, room frame = mic frame, latency 0."""
+def _gf():
     import gf_extrap_upstream as g
     if g.ORDER != ORDER:
         g.ORDER = ORDER; g.YG = g.real_sh(ORDER, g.GRID); g.YG_PINV = np.linalg.pinv(g.YG)
         g.DEG = np.concatenate([[n] * (2 * n + 1) for n in range(ORDER + 1)])
         g.room2mic = lambda v: v; g.mic2room = lambda v: v
-    out, _ = g.extrapolate(A.T.copy(), FS, src_est, rx0, rx1, 'gf', K=K)
+    if hasattr(g, 'LATENCY_S'):
+        g.LATENCY_S = 0.0   # callers remove system latency so t=0 is emission
+    g.C = C
+    return g
+
+
+def extrap_gf(A, rx0, rx1, src_est, K=20):
+    """Geometry-free arrival remapping from branch claude/geomfree-extrap
+    (gf_extrap_upstream.py), run at order 8, room frame = mic frame, latency 0."""
+    out, _ = _gf().extrapolate(A.T.copy(), FS, src_est, rx0, rx1, 'gf', K=K)
+    return out.T
+
+
+def extrap_gf_xover(A, rx0, rx1, src_est, fc, low='orig', K=20):
+    """Band-split version (upstream extrapolate_xover): below fc keep original ('orig')
+    or move direct sound only ('ds'); above fc geometry-free remapping."""
+    out, _ = _gf().extrapolate_xover(A.T.copy(), FS, src_est, rx0, rx1, fc=fc, low=low, K=K)
     return out.T
 
 
