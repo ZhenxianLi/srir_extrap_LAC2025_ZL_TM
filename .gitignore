@@ -28,3 +28,6 @@ external/amtoolbox/
 # Editor / IDE
 .vscode/
 .idea/
+
+# soundfield_baselines
+soundfield_baselines/__pycache__/
