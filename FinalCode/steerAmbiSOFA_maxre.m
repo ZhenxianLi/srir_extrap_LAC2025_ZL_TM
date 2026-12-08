@@ -168,10 +168,10 @@ function Y = getRealSH_N3D(N, az, el)
 theta = pi/2 - el;
 Y = zeros(1,(N+1)^2);
 for n = 0:N
-    P = legendre(n, cos(theta), 'sch');
+    P = legendre(n, cos(theta));   % unnormalised P_n^m (incl. Condon-Shortley phase). FIX: 'sch' + K double-normalised m~=0 terms
     for m = -n:n
         idx = n*(n+1)+m+1;
-        Pnm = P(abs(m)+1);
+        Pnm = (-1)^abs(m) * P(abs(m)+1);   % remove Condon-Shortley phase
         K   = sqrt((2*n+1)/(4*pi) * factorial(n-abs(m))/factorial(n+abs(m)));
         if m>0,   Y(idx)=sqrt(2)*K*Pnm*cos(m*az);
         elseif m<0, Y(idx)=sqrt(2)*K*Pnm*sin(abs(m)*az);

@@ -82,10 +82,10 @@ nCh   = (N+1)^2;
 Y     = zeros(1, nCh);
 
 for n = 0:N
-    P = legendre(n, cos(theta), 'sch');    % Schmidt semi-normalised
+    P = legendre(n, cos(theta));   % unnormalised P_n^m (incl. Condon-Shortley phase). FIX: 'sch' + K double-normalised m~=0 terms
     for m = -n:n
         idx = n*(n+1) + m + 1;             % ACN channel index
-        Pnm = P(abs(m)+1);
+        Pnm = (-1)^abs(m) * P(abs(m)+1);   % remove Condon-Shortley phase
         K   = sqrt((2*n+1)/(4*pi) * factorial(n-abs(m))/factorial(n+abs(m)));
         if m > 0
             Y(idx) = sqrt(2) * K * Pnm * cos( m * az );

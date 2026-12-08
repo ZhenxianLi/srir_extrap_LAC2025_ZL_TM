@@ -116,11 +116,11 @@ Y     = zeros(1, nCh);            % pre-allocate
 
 for n = 0:N
     % Associated Legendre polynomials P_n^m(cos θ), m = 0…n
-    P = legendre(n, cos(theta), 'sch');   % 'sch' gives Schmidt-semi-norm.
+    P = legendre(n, cos(theta));   % unnormalised P_n^m (incl. Condon-Shortley phase). FIX: 'sch' + K double-normalised m~=0 terms
     
     for m = -n:n
         idx = n*(n+1) + m + 1;    % ACN channel index (0-based → 1-based)
-        Pnm = P(abs(m)+1);        % Retrieve correct order |m|
+        Pnm = (-1)^abs(m) * P(abs(m)+1);   % remove Condon-Shortley phase        % Retrieve correct order |m|
         
         % N3D normalization factor K_n^m
         K = sqrt((2*n+1)/(4*pi) * factorial(n-abs(m))/factorial(n+abs(m)));
