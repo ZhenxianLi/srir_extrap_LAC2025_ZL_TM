@@ -46,3 +46,9 @@ python plot_results.py results
 63 Hz 倍频程能量误差 2.24 vs 1.89 dB（低频 LAC 反而更差），125 Hz–8 kHz 均有改善。
 早期分频段 DoA 误差 LAC 约 60°（不外推约 85°），指标本身对扩散声敏感，宜作相对比较。
 见 `results/summary_median.csv`、`winrate.txt`、`err_vs_distance_*.png`、`per_band_summary.png`。
+
+## 并行线程方法总表（同声源 126 对，`results_combined/`）
+`python combine_same_source.py` 生成。方法：`lac_dir`（声源指向性先验模型，sw205g）、`joint`（按方向最小二乘分离 + 分数延时，zh5sih）、
+`lac_tuned`（ISM 调优后的墙面位置，xfveqf）、`pw_eq`（单点平面波平移 + 能量归一 M2，a7qd0x）、`gf20`（无几何、20 个检出到达，geomfree-extrap）。
+`pw_eq`、`gf20` 的代码原样放在 `srir_eval/vendor/`。`gf20` 只对同声源对有定义；`pw_eq` 对换声源的对没有物理意义，所以总表只用同声源对。
+注意：`pw_eq` 在本框架里的直达声 DoA/TOA 误差异常大（114°、5.6 ms），与该分支自己"63 Hz 略优"的结论不一致，接口（平移方向/时间原点）仍需和该线程核对；`gf20` 的 TOA 误差 0.69 ms 也比其他基于几何的方法大。

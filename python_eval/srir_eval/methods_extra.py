@@ -80,3 +80,52 @@ def joint(srir, fs, geom, ord_imgsrc=2, lam=1e-2):
 
 
 EXTRA = {"lac_dir": lac_dir, "joint": joint}
+
+
+# ---------------------------------------------------------------------------
+# Second batch (vendored code in srir_eval/vendor/, copied verbatim from branches)
+# * pw_eq     : single-point plane-wave HOA translation + per-frequency energy
+#               normalisation (M2), branch claude/project-thread-a7qd0x soundfield_baselines/.
+#               Translation d = relative source-receiver displacement in the mic frame
+#               (= receiver move for same-source pairs; for source changes it is NOT physical).
+# * lac_tuned : LAC with ISM-tuned shoebox (branch claude/project-thread-xfveqf,
+#               ism_tuning/results/tuned_geometry.json): walls x[-0.029,7.877]
+#               y[-0.077,5.691] z[-0.010,3.087] m. System delay ~0.26 ms and the 90 deg mic
+#               yaw are already handled by measured-onset alignment / to_mic.
+# * gf20      : geometry-free extrapolation with 20 detected arrivals (branch
+#               claude/geomfree-extrap, geomfree/gf_extrap.py). Only valid for same-source pairs.
+ISM_ORIGIN = np.array([-0.028677862703258672, -0.07661113880160442, -0.01017020267702573])
+ISM_L = np.array([7.905730162075701, 5.7677636845169395, 3.0975409050467846])
+
+
+def lac_tuned(srir, fs, geom):
+    g = dict(geom)
+    for k in ("src_o", "lis_o", "src_t", "lis_t"):
+        g[k] = geom[k] - ISM_ORIGIN
+    g["room_dim"] = ISM_L
+    return lac(srir, fs, g)
+
+
+_TR = None
+
+
+def pw_eq(srir, fs, geom, pad=1536):
+    global _TR
+    from .vendor import translate as tr
+    if _TR is None:
+        _TR = tr.Translator(N=int(np.sqrt(srir.shape[1])) - 1)
+    d = (geom["lis_t"] - geom["src_t"]) - (geom["lis_o"] - geom["src_o"])
+    x = np.concatenate([np.zeros((pad, srir.shape[1])), srir]).T
+    y = _TR(x, geom["to_mic"](d), fs, method="pw_eq")
+    return y.T[pad:]
+
+
+def gf20(srir, fs, geom):
+    from .vendor import gf_extrap as gf
+    if not np.allclose(geom["src_o"], geom["src_t"]):
+        return np.full_like(srir, np.nan)  # undefined for source changes
+    y, _ = gf.extrapolate(srir, fs, geom["src_o"], geom["lis_o"], geom["lis_t"], "gf", K=20)
+    return y
+
+
+EXTRA.update({"lac_tuned": lac_tuned, "pw_eq": pw_eq, "gf20": gf20})

@@ -8,7 +8,7 @@ out = sys.argv[1] if len(sys.argv) > 1 else "results"
 df = pd.read_csv(os.path.join(out, "metrics.csv"))
 methods = list(dict.fromkeys(df.method))
 bands = [int(c.split("_")[-1]) for c in df.columns if c.startswith("E_err_")]
-COL = {"no_extrap": "#888888", "lac": "#1f77b4", "lac_dir": "#ff7f0e", "joint": "#2ca02c"}
+COL = {"no_extrap": "#888888", "lac": "#1f77b4", "lac_dir": "#ff7f0e", "joint": "#2ca02c", "lac_tuned": "#9467bd", "pw_eq": "#d62728", "gf20": "#8c564b"}
 dist_col = "rel_dist_m"
 bins = np.array([0, 0.75, 1.5, 2.25, 3.0, 4.0, 6.0])
 
