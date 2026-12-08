@@ -8,10 +8,12 @@ M = {m: {k: np.array([r[k] for r in R if r['method'] == m]) for k in keys + ['na
 for m in ms:
     lines.append(f"| {m} | {M[m]['narr'].mean():.1f} | " + ' | '.join(f"{M[m][k].mean():.2f}" for k in keys) + ' |')
 lines.append('')
-lines.append('Paired Wilcoxon p, gf20 vs lac (negative median diff = gf better):')
-for k in keys:
-    d = M['gf20'][k] - M['lac'][k]
-    lines.append(f"- {k}: median diff {np.median(d):+.2f}, gf better in {(d<0).mean():.0%} of pairs, p={wilcoxon(d).pvalue:.2g}")
+for a, b in [('gf20', 'lac'), ('gf20', 'orig'), ('lac', 'orig'), ('lac', 'lac-window')]:
+    lines.append(f'Paired Wilcoxon, {a} vs {b} (negative median diff = {a} better):')
+    for k in keys:
+        d = M[a][k] - M[b][k]
+        lines.append(f"- {k}: median diff {np.median(d):+.2f}, {a} better in {(d<0).mean():.0%} of pairs, p={wilcoxon(d).pvalue:.2g}")
+    lines.append('')
 lines.append('')
 lines.append('By receiver displacement (env dB / colour dB / loc deg):')
 for lo, hi in [(0, 1.3), (1.3, 2.6), (2.6, 9)]:
