@@ -162,7 +162,10 @@ def run(data_dir, room, npairs=30, nproc=6, seed=0):
     json.dump(chk, open(os.path.join(outdir, 'checks.json'), 'w'), indent=1)
     if chk['doa_err_deg_median'] > 20 or chk['normalisation'] != 'SN3D' or abs(chk['latency_ms_median']) > 20:
         raise SystemExit('convention check FAILED, see checks.json (fix axes/normalisation/latency before running)')
-    lat = chk['latency_ms_median'] / 1e3
+    # Treble10 t=0 is source emission: measured latency is |median| < 0.015 ms in 9/10 rooms. Room4 (hallway,
+    # many occluded direct paths) gives 0.47 ms only because the onset picker lands on a diffracted/reflected
+    # arrival, so the latency is fixed at 0 (override with env LATENCY_MS) and the estimate kept as a check only.
+    lat = float(os.environ.get('LATENCY_MS', '0')) / 1e3
 
     groups = {}
     for i, m in enumerate(meta):
