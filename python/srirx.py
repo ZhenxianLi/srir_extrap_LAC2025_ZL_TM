@@ -295,7 +295,39 @@ def imgsrc(rec, src, dim, fs, order=2):
     dvd = np.asarray(src) - np.asarray(rec)
     distDS = np.linalg.norm(dvd)
     dirDS = np.rad2deg([np.arctan2(dvd[1], dvd[0]), np.arctan(dvd[2] / (np.hypot(dvd[0], dvd[1]) + 1e-16))])
+    imgsrc.last_coords = cs
     return dist, delay, np.rad2deg(np.vstack([az, el])), distDS, np.round(fs / C_SOUND * distDS), dirDS
+
+
+# ---- source directivity (model from branch claude/project-thread-sw205g) ----
+DIR_F = np.array([20, 100, 200, 400, 800, 1600, 3200, 6400, 12800, 24000])
+DIR_A = np.array([0, -1, -3, -7, -10, -12, -14, -16, -20, -22])
+SOURCE_VIEW = np.array([0.0, -1.0, 0.0])
+
+
+def emission_vecs(coords, src, rec, dim):
+    out = []
+    for p in coords.T:
+        flip = np.ones(3)
+        for d in range(3):
+            k = (p[d] - src[d]) / (2 * dim[d])
+            if abs(k - round(k)) > 1e-6:
+                flip[d] = -1
+        v = (np.asarray(rec) - p) * flip
+        out.append(v / np.linalg.norm(v))
+    return np.array(out)
+
+
+def dir_fir(th_o, th_t, fs, A, Ff, ntaps=255, clamp=20):
+    from scipy.signal import firwin2
+    f = np.linspace(0, fs / 2, 257)
+    a = lambda th: np.interp(np.log(np.maximum(f, 1)), np.log(Ff), A) * ((1 - np.cos(th)) / 2)
+    g = np.clip(a(th_t) - a(th_o), -clamp, clamp)
+    return firwin2(ntaps, f, 10 ** (g / 20), fs=fs)
+
+
+def emis_angle(e):
+    return float(np.arccos(np.clip(np.dot(e, SOURCE_VIEW), -1, 1)))
 
 
 # --------------------------------------------------------------------------
@@ -554,7 +586,7 @@ def rms_db_diff(srir, tar):
 
 
 def extrapolate_tomstyle(srir, prep, fs, pos_o, pos_t, beam='pwd', rot='between', win_ms=3.0,
-                         pre_ms=0.75, dim=DIM_ROOM, use_subspace=False, fixed_align=None):
+                         pre_ms=0.75, dim=DIM_ROOM, use_subspace=False, fixed_align=None, directivity=None):
     """Variant following the description of Tom McKenzie's extrapolate_srir (May 2026):
     - no subspace split: residual = original with every arrival window carved out
       (only the beam part is carved out for reflections; the rest stays in place)
@@ -568,10 +600,26 @@ def extrapolate_tomstyle(srir, prep, fs, pos_o, pos_t, beam='pwd', rot='between'
     src_o, rec_o = pos_o
     src_t, rec_t = pos_t
     dO, tO, dirO, dDSo, tDSo, dirDSo = imgsrc(rec_o, src_o, dim, fs)
+    eO = emission_vecs(imgsrc.last_coords, src_o, rec_o, dim)
     dT, tT, dirT, dDSt, tDSt, dirDSt = imgsrc(rec_t, src_t, dim, fs)
+    eT = emission_vecs(imgsrc.last_coords, src_t, rec_t, dim)
     idx = np.argsort(np.mean([dO, dT], 0), kind='stable')[1:]
     dO, tO, dirO = dO[idx], tO[idx], dirO[:, idx]
     dT, tT, dirT = dT[idx], tT[idx], dirT[:, idx]
+    eO, eT = eO[idx], eT[idx]
+    eDSo = (np.asarray(rec_o) - src_o) / dDSo
+    eDSt = (np.asarray(rec_t) - src_t) / dDSt
+
+    def dfilt(x, e_o, e_t):
+        if directivity is None:
+            return x, 0
+        h = dir_fir(emis_angle(e_o), emis_angle(e_t), fs, *directivity)
+        return fftconvolve(x, h[:, None], axes=0), (len(h) - 1) // 2
+
+    def add(buf, start, seg):
+        s0 = max(start, 0); e0 = min(start + len(seg), buf.shape[0])
+        if e0 > s0:
+            buf[s0:e0] += seg[s0 - start:e0 - start]
     dd = angdiff_deg(prep['dirDS'], dirDSo)
     if fixed_align is not None:
         dd = np.array([fixed_align, 0.0])
@@ -594,7 +642,8 @@ def extrapolate_tomstyle(srir, prep, fs, pos_o, pos_t, beam='pwd', rot='between'
     a = int(tDSo) - pre; b = int(tDSt) - pre
     chunk = base[a:a + n] * w[:, None]
     base[a:a + n] -= chunk
-    out_early[b:b + n] += rotf(chunk, dirDSo, dirDSt) * (dDSo / dDSt)
+    seg, dl = dfilt(rotf(chunk, dirDSo, dirDSt) * (dDSo / dDSt), eDSo, eDSt)
+    add(out_early, b - dl, seg)
     for i in range(len(tO)):
         a = int(tO[i]) - pre; b = int(tT[i]) - pre
         if a < 0 or b < 0 or a + n > Ns or b + n > Ns:
@@ -602,7 +651,8 @@ def extrapolate_tomstyle(srir, prep, fs, pos_o, pos_t, beam='pwd', rot='between'
         chunk = base[a:a + n] * w[:, None]
         bm = chunk if beam is None else beam_component(chunk, dirO[0, i], dirO[1, i], 1.0, beam)
         base[a:a + n] -= bm
-        out_early[b:b + n] += rotf(bm, dirO[:, i], dirT[:, i]) * (dO[i] / dT[i])
+        seg, dl = dfilt(rotf(bm, dirO[:, i], dirT[:, i]) * (dO[i] / dT[i]), eO[i], eT[i])
+        add(out_early, b - dl, seg)
     y = base + resid_extra + out_early
     y[:max(int(tDSt) - pre, 0)] = 0
     return y

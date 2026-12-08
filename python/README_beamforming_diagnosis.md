@@ -79,3 +79,24 @@ python3 python/eval_all.py <path-to-50pct.sofa> results_50pct.json      # ~15 mi
 python3 python/summarize.py results_50pct.json
 ALIGN_RUN=1 python3 python/eval_all.py <sofa> results_50pct_align.json  # same-source, fixed array alignment
 ```
+
+## Update: + source directivity (11:43 UTC)
+
+Directivity model from branch `claude/project-thread-sw205g` (off-axis dB =
+A(f)·(1−cos θ)/2, linear-phase FIR D(θ_tar)/D(θ_orig) per moved arrival, emission
+angle of image sources mirrored back to the real source). Added to the Tom-style
+sharp-beam extrapolation (`directivity=` in `extrapolate_tomstyle`). Same 126
+same-source pairs (`eval_dir.py`, `summary_50pct_dir.md`), relative to orig:
+
+| method | RMS | colouration | PWD map | beats LAC (col / PWD) |
+|---|---|---|---|---|
+| LAC | 0.91 | 0.95 | 0.83 | – |
+| Tom-style sharp beam | 0.91 | 0.92 | 0.80 | 55 % / 71 % |
+| + directivity, prior A(f) (8331A-shaped) | **0.50** | **0.74** | **0.72** | 83 % / 66 % |
+| + directivity, LOSO-fitted A(f) | 0.61 | 0.79 | 0.78 | 74 % / 61 % |
+
+Directivity is the single largest missing ingredient: it halves the RMS error and
+brings our new-method ratios to about where Tom's *LAC* column was (0.53 / 0.76 / 0.64).
+Still far from Tom's 0.25 / 0.38 / 0.36; his LAC column alone (0.53 vs our 0.91 RMS)
+suggests his metrics or pair set differ from ours, so the absolute gap cannot be
+closed without his evaluation code (PBC-2 + his localisation model) — next step in MATLAB.
