@@ -32,7 +32,7 @@ for i, key in enumerate(['ds_bands', 'er_bands']):
         e = np.array([r[m][key] for r in sel])
         ax[i].semilogx(B, e.mean(0), 'o-', color=c, label=names[m])
         ax[i].fill_between(B, e.mean(0)-e.std(0), e.mean(0)+e.std(0), color=c, alpha=.15)
-    ax[i].axhline(0, color='k', lw=.8); ax[i].set_xlabel('Octave band (Hz)'); ax[i].grid(alpha=.3)
+    ax[i].set_xticks(B, ['125','250','500','1k','2k','4k','8k']); ax[i].minorticks_off(); ax[i].axhline(0, color='k', lw=.8); ax[i].set_xlabel('Octave band (Hz)'); ax[i].grid(alpha=.3)
     ax[i].set_title(['Direct sound', 'Early 0–50 ms'][i] + f' (front→side/rear, n={len(sel)})')
 ax[0].set_ylabel('Extrapolated − target (dB)'); ax[1].legend(fontsize=8)
 plt.tight_layout(); plt.savefig(out + '/band_error_front_to_rear.png', dpi=150)
