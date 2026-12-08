@@ -195,6 +195,32 @@ def extrapolate(srir, fs, src, rec_o, rec_t, method, K=20, extract=None):
                 arr.append((t, int(round(dt / C * fs + off)), u_mic, room2mic((xs - rec_t) / dt), r / dt))
     return remap(srir, fs, arr, ds_info, extract), len(arr)
 
+
+def split_bands(x, fs, fc):
+    """Zero-phase complementary split: low = Butterworth-4 LP applied forward-backward; high = x - low (perfect reconstruction)."""
+    lo = sosfiltfilt(butter(4, fc, 'low', fs=fs, output='sos'), x, axis=0)
+    return lo, x - lo
+
+def extrapolate_xover(srir, fs, src, rec_o, rec_t, fc=250.0, low='ds', K=20, high_method='gf'):
+    """Band-split extrapolation. Below fc: 'orig' (untouched) or 'ds' (direct sound moved only);
+    above fc: full arrival re-mapping with high_method ('gf' or 'lac'). Returns (srir_new, n_arrivals)."""
+    lo, hi = split_bands(srir, fs, fc)
+    y_hi, n = extrapolate(hi, fs, src, rec_o, rec_t, high_method, K=K)
+    y_lo = lo.copy() if low == 'orig' else extrapolate(lo, fs, src, rec_o, rec_t, 'gfds')[0]
+    return y_lo + y_hi, n
+
+def octave_err(y, ref, fs, ds_ref, T=0.1, bands=(63, 125, 250, 500, 1000, 2000, 4000, 8000)):
+    """Per-octave |dB| level difference of W channel, first T s from target DS-2 ms (signed, for pairing)."""
+    s = max(0, ds_ref - int(0.002 * fs)); e = s + int(T * fs)
+    n = 2 ** 15
+    X = np.abs(np.fft.rfft(y[s:e, 0], n)) ** 2; R = np.abs(np.fft.rfft(ref[s:e, 0], n)) ** 2
+    fr = np.fft.rfftfreq(n, 1 / fs)
+    out = []
+    for c in bands:
+        m = (fr >= c / 2 ** 0.5) & (fr < c * 2 ** 0.5)
+        out.append(10 * np.log10((X[m].sum() + 1e-12) / (R[m].sum() + 1e-12)))
+    return np.array(out)
+
 # ---------------- metrics ----------------
 def env_err(y, ref, fs, ds_ref, T=0.05):
     """Mean |dB| difference of 1 ms W-channel energy envelope, DS_ref-2ms .. +T."""

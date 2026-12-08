@@ -105,3 +105,15 @@ By receiver displacement (env dB / colour dB / loc deg):
 - 没有复现 MATLAB 的子空间分解；SH 旋转用最小二乘重采样，与 `rotateHOA_N3D` 的 yaw/pitch 旋转不同。
 - 低频（<500 Hz）没有改善，正好是 Treble10 波动法低频区要检验的。
 - 下一步：Treble10（8 阶、无几何）跑同一接口；到达检测改每帧多方向；用 Tom 原指标重算。
+
+## 分频处理（2026-12-08 第三轮）
+`extrapolate_xover(srir, fs, src, rec_o, rec_t, fc=500, low='ds', K=20, high_method='gf')`：零相位互补分频
+（4 阶 Butterworth 前后向低通，高频 = 原信号 − 低频，完全重构）。低于 fc 只移直达声（`low='ds'`）或不动（`low='orig'`），
+高于 fc 做完整到达重映射。评估：`python3 xover_eval.py` → `xover_results.md`（倍频带 |dB| 误差，前 100 ms，126 对）。
+
+- **推荐 fc=500 Hz、低频只移直达声**：倍频带误差 63/125/250/500 Hz 从 orig 的 2.84/4.12/2.32/1.81 降到 2.63/3.78/2.20/1.65 dB，
+  也全部低于 LAC（2.83/3.65*/2.46/1.77；*125 Hz 处 LAC 均值更低但逐对不显著），高频 4k/8k 显著好于 orig。
+- **所有频带都没有显著差于不外推**（Wilcoxon p<0.05 且均值更差的频带：0 个）；1k/2k 均值比 orig 高 0.06–0.08 dB，不显著。
+  对比：LAC 在 2 kHz 显著差于 orig。
+- 低频“不动”（`low='orig'`）不如“只移直达声”：直达声在低频仍携带距离衰减和到达时间信息。
+- 注：Arni 上未分频的 gf20 在 63 Hz 也并不显著差于 orig（52% 点对更好），和仿真网格线程看到的 15% 不同；分频后低频四个倍频带均值都改善。
