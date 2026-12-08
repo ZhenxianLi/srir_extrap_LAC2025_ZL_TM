@@ -13,6 +13,8 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from srir_eval.data_arni import Arni, ROOM_DIM
 from srir_eval.metrics import evaluate
 from srir_eval.baselines import METHODS
+from srir_eval.methods_extra import EXTRA
+METHODS.update(EXTRA)
 
 A = None
 

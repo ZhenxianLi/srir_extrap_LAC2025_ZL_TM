@@ -17,9 +17,11 @@ def no_extrap(srir, fs, geom):
     return srir.copy()
 
 
-def image_sources(lis, src, dim, order=2):
-    """Shoebox image sources up to `order` reflections (excluding the direct path)."""
-    out = []
+def image_sources(lis, src, dim, order=2, return_flip=False):
+    """Shoebox image sources up to `order` reflections (excluding the direct path).
+    With return_flip, also return the per-axis mirror signs (to map the image->receiver
+    ray back to the emission direction at the real source)."""
+    out = []; flips = []
     rng = range(-order, order + 1)
     for nx in rng:
         for ny in rng:
@@ -33,8 +35,8 @@ def image_sources(lis, src, dim, order=2):
                             p = np.array([(1 - 2 * px) * src[0] + 2 * nx * dim[0],
                                           (1 - 2 * py) * src[1] + 2 * ny * dim[1],
                                           (1 - 2 * pz) * src[2] + 2 * nz * dim[2]])
-                            out.append(p)
-    return np.array(out)
+                            out.append(p); flips.append([1 - 2 * px, 1 - 2 * py, 1 - 2 * pz])
+    return (np.array(out), np.array(flips)) if return_flip else np.array(out)
 
 
 def _window(n, ramp=(5, 10)):
@@ -45,7 +47,7 @@ def _window(n, ramp=(5, 10)):
 
 
 def lac(srir, fs, geom, ord_imgsrc=2, pre=10, dur_ms=1.0, pre_ds=50, dur_ds_ms=4.0,
-        align_time=True):
+        align_time=True, arrival_filter=None):
     """Python port of the LAC-25 method (srir_extrap_imgSrc_subspace_LAC.m) with
     flag_subspace_decomp = false: for each image source (sorted by mean distance),
     window out the arrival at its original delay, rotate it to the target direction,
@@ -69,8 +71,9 @@ def lac(srir, fs, geom, ord_imgsrc=2, pre=10, dur_ms=1.0, pre_ds=50, dur_ds_ms=4
     dly = lambda d: int(round(d / C * fs)) + shift
 
     out = srir.copy(); unalt = srir
+    _, flips = image_sources(lo, so, dim, ord_imgsrc, return_flip=True)
 
-    def move(out, t_o, t_t, v_o, v_t, gain, pre, dur_ms):
+    def move(out, t_o, t_t, v_o, v_t, gain, pre, dur_ms, emis=None):
         n = int(dur_ms * fs / 1000); w = _window(n)[:, None]
         a = t_o - pre
         if a < 0 or a + n > T:
@@ -80,14 +83,20 @@ def lac(srir, fs, geom, ord_imgsrc=2, pre=10, dur_ms=1.0, pre_ds=50, dur_ds_ms=4
         R = rot_between(to_mic(v_o), to_mic(v_t))
         arr = arr @ sh_rotation(order, R).T
         b = t_t - pre
+        if arrival_filter is not None and emis is not None:
+            h = arrival_filter(*emis, fs)              # linear-phase FIR, odd length
+            arr = np.apply_along_axis(lambda x: np.convolve(x, h), 0, arr)
+            b -= (len(h) - 1) // 2; n = len(arr)
         if b < 0 or b + n > T:
             return out
         out[b:b + n] += arr * gain
         return out
 
     for i in idx:
+        e_o = (lo - img_o[i]) * flips[i]; e_t = (lt - img_t[i]) * flips[i]
         out = move(out, dly(d_o[i]), dly(d_t[i]), img_o[i] - lo, img_t[i] - lt,
-                   d_o[i] / d_t[i], pre, dur_ms)
+                   d_o[i] / d_t[i], pre, dur_ms,
+                   emis=(e_o / np.linalg.norm(e_o), e_t / np.linalg.norm(e_t)))
     # direct sound (MATLAB also zeros everything before the new DS window)
     n_ds = int(dur_ds_ms * fs / 1000)
     a = dly(dds_o) - pre_ds; w = _window(n_ds)[:, None]
@@ -96,6 +105,12 @@ def lac(srir, fs, geom, ord_imgsrc=2, pre=10, dur_ms=1.0, pre_ds=50, dur_ds_ms=4
     arr = arr @ sh_rotation(order, R).T
     b = dly(dds_t) - pre_ds
     out[:max(b + 1, 0)] = 0
+    if arrival_filter is not None:
+        h = arrival_filter((lo - so) / dds_o, (lt - st) / dds_t, fs)
+        arr = np.apply_along_axis(lambda x: np.convolve(x, h), 0, arr)
+        b2 = b - (len(h) - 1) // 2
+        a2 = max(b2, 0); out[a2:b2 + len(arr)] += arr[a2 - b2:] * dds_o / dds_t
+        return out
     out[b:b + n_ds] += arr * dds_o / dds_t
     return out
 
