@@ -129,3 +129,93 @@ def gf20(srir, fs, geom):
 
 
 EXTRA.update({"lac_tuned": lac_tuned, "pw_eq": pw_eq, "gf20": gf20})
+
+
+# ---------------------------------------------------------------------------
+# Combined method: joint LS separation with residual carried along with each
+# arrival (path_continuity/real_data.py joint(carry_resid=True)) + source-directivity
+# FIR per arrival (lac_dir model) + low-frequency crossover: below fc the output is
+# the unmodified original SRIR (zero-phase complementary split: lp = filtfilt, hp = x - lp).
+from scipy.signal import butter, sosfiltfilt
+from .sh import sh_rotation, rot_between
+
+
+def joint_rd(srir, fs, geom, ord_imgsrc=2, lam=1e-2, carry_resid=True, directivity=True):
+    T, Q = srir.shape; order = int(np.sqrt(Q)) - 1
+    so, lo, st, lt, dim, to_mic = (geom[k] for k in ("src_o", "lis_o", "src_t", "lis_t", "room_dim", "to_mic"))
+    img_o, fl = image_sources(lo, so, dim, ord_imgsrc, return_flip=True)
+    img_t = image_sources(lt, st, dim, ord_imgsrc)
+    pos_o = np.vstack([so, img_o]); pos_t = np.vstack([st, img_t]); fl = np.vstack([[1, 1, 1], fl])
+    nr = np.r_[0, np.ones(len(pos_o) - 1)]
+    d_o = np.linalg.norm(pos_o - lo, axis=1); d_t = np.linalg.norm(pos_t - lt, axis=1)
+    a = np.abs(srir[:, 0]); shift = int(np.argmax(a >= 0.2 * a.max())) - d_o[0] / C * fs
+    t_o = d_o / C * fs + shift; t_t = d_t / C * fs + shift
+    v_o = to_mic(pos_o - lo); v_t = to_mic(pos_t - lt)
+    Yo = real_sh(order, *cart2sph(v_o)); Yt = real_sh(order, *cart2sph(v_t))
+    keep = np.where((t_o < T - 300) & (t_t < T - 300))[0]
+    pre = np.where(nr == 0, 48, 10); dur = np.where(nr == 0, 192, 48)
+    act = np.zeros((T, len(d_o)), bool)
+    for i in keep:
+        s = int(round(t_o[i])) - pre[i]; act[max(s, 0):s + dur[i], i] = True
+    S = np.zeros((T, len(d_o)))
+    rows = np.where(act.any(1))[0]
+    for n in rows:
+        idx = np.where(act[n])[0]; A = Yo[idx].T
+        S[n, idx] = np.linalg.solve(A.T @ A + lam * np.eye(len(idx)), A.T @ srir[n])
+    resid = srir - S @ Yo
+    out = resid.copy()
+    own = np.full(T, -1)
+    if carry_resid:
+        own[rows] = np.argmax(np.abs(S[rows]) * act[rows], 1)
+        out[own >= 0] = 0
+    out[:max(int(round(t_t[0])) - 48, 0)] = 0
+    for i in keep:
+        if not S[:, i].any():
+            continue
+        g = d_o[i] / d_t[i]; sh = t_t[i] - t_o[i]
+        contrib = np.outer(_frac_shift(S[:, i], sh) * g, Yt[i])
+        if carry_resid and (own == i).any():
+            r = resid * (own == i)[:, None]
+            M = sh_rotation(order, rot_between(v_o[i], v_t[i]))
+            contrib += np.apply_along_axis(_frac_shift, 0, r @ M.T, sh) * g
+        if directivity:
+            e_o = (lo - pos_o[i]) * fl[i]; e_t = (lt - pos_t[i]) * fl[i]
+            h = directivity_fir(e_o / np.linalg.norm(e_o), e_t / np.linalg.norm(e_t), fs)
+            k = (len(h) - 1) // 2
+            contrib = np.apply_along_axis(lambda x: np.convolve(x, h)[k:k + T], 0, contrib)
+        out += contrib
+    return out
+
+
+_CACHE = {}
+
+
+def _cached(method, srir, fs, geom):
+    key = (method.__name__, srir.ctypes.data, tuple(geom["lis_t"]), tuple(geom["src_t"]))
+    if key not in _CACHE:
+        if len(_CACHE) > 8:
+            _CACHE.clear()
+        _CACHE[key] = method(srir, fs, geom)
+    return _CACHE[key]
+
+
+def ds_only(srir, fs, geom):
+    """Move only the direct sound (joint separation with no image sources, + directivity)."""
+    return joint_rd(srir, fs, geom, ord_imgsrc=0)
+
+
+def lowsplit(method, fc, low=None):
+    """Below fc: `low` method (default: unmodified original); above fc: `method`."""
+    def f(srir, fs, geom):
+        y = _cached(method, srir, fs, geom)
+        yl = srir if low is None else _cached(low, srir, fs, geom)
+        sos = butter(4, fc, "low", fs=fs, output="sos")
+        return sosfiltfilt(sos, yl, axis=0) + (y - sosfiltfilt(sos, y, axis=0))
+    return f
+
+
+EXTRA.update({"joint_rd": joint_rd,
+              "joint_rd_x125": lowsplit(joint_rd, 125), "joint_rd_x250": lowsplit(joint_rd, 250),
+              "lac_dir_x125": lowsplit(lac_dir, 125), "lac_dir_x250": lowsplit(lac_dir, 250),
+              "joint_rd_xds500": lowsplit(joint_rd, 500, ds_only),
+              "lac_dir_xds500": lowsplit(lac_dir, 500, ds_only)})

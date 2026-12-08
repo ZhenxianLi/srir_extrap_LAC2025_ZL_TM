@@ -36,7 +36,8 @@ def image_sources(lis, src, dim, order=2, return_flip=False):
                                           (1 - 2 * py) * src[1] + 2 * ny * dim[1],
                                           (1 - 2 * pz) * src[2] + 2 * nz * dim[2]])
                             out.append(p); flips.append([1 - 2 * px, 1 - 2 * py, 1 - 2 * pz])
-    return (np.array(out), np.array(flips)) if return_flip else np.array(out)
+    out = np.array(out).reshape(-1, 3); flips = np.array(flips).reshape(-1, 3)
+    return (out, flips) if return_flip else out
 
 
 def _window(n, ramp=(5, 10)):
