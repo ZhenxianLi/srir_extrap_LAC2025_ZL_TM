@@ -32,7 +32,10 @@ switch pairSel
     case 'samesrc'
         pairs = pairs(srcIdx(pairs(:,1)) == srcIdx(pairs(:,2)), :);
 end
-pairs = pairs(chunk:nChunks:end, :);
+edges = round(linspace(0, size(pairs,1), nChunks+1));
+pairs = pairs(edges(chunk)+1:edges(chunk+1), :);      % contiguous block: few distinct origins per process
+if nChunks > 1; maxNumCompThreads(2); end
+decompCache = cell(nMeas, 1);
 
 methods = {'orig', 'lac', 'lac_beam', 'tom_full', 'tom_nodir', 'tom_bare'};
 dirDir = fileparts(which('LS_directivity_Calibrated_GENELEC_8331A.sofa'));
@@ -44,10 +47,12 @@ for p = 1:size(pairs, 1)
     src_rec.pos_src_orig = SP(io, :);  src_rec.pos_rec_orig = LP(io, :);
     src_rec.pos_src_tar  = SP(it, :);  src_rec.pos_rec_tar  = LP(it, :);
     src_rec.view_src_orig = SV;
-    out = struct();
+    out = struct(); tt = zeros(1,4); t1 = tic;
     out.orig = so;
-    out.lac = lac_extrap(so, fs, SP(io,:), LP(io,:), SP(it,:), LP(it,:), struct('dim_room', dim_room));
-    out.lac_beam = lac_extrap(so, fs, SP(io,:), LP(io,:), SP(it,:), LP(it,:), struct('dim_room', dim_room, 'beam', true));
+    if isempty(decompCache{io}); decompCache{io} = lac_decomp(so, fs); end
+    out.lac = lac_extrap(so, fs, SP(io,:), LP(io,:), SP(it,:), LP(it,:), struct('dim_room', dim_room, 'decomp', {decompCache{io}}));
+    out.lac_beam = lac_extrap(so, fs, SP(io,:), LP(io,:), SP(it,:), LP(it,:), struct('dim_room', dim_room, 'beam', true, 'decomp', {decompCache{io}}));
+    tt(1) = toc(t1); t1 = tic;
     prev = pwd; cd(dirDir);
     try
         out.tom_full  = fitlen(evalc_wrap(@() extrapolate_srir_180526(so, fs, 2, src_rec, dim_room, struct())), so);
@@ -59,6 +64,7 @@ for p = 1:size(pairs, 1)
         cd(prev); rethrow(ME);
     end
     cd(prev);
+    tt(2) = toc(t1); t1 = tic;
 
     bt4 = bin_render(st, dec4);  bt3 = bin_render(st, dec3);
     for k = 1:numel(methods)
@@ -68,15 +74,18 @@ for p = 1:size(pairs, 1)
         r.rms_diff = abs(db(rms(x(:,1))) - db(rms(st(:,1))));
         r.rms_diff_1s = abs(db(rms(x(1:fs,1))) - db(rms(st(1:fs,1))));
         b4 = bin_render(x, dec4);  b3 = bin_render(x, dec3);
+        tt(3) = tt(3) + toc(t1); t1 = tic;
         r.pbc_sm1   = mckenzie2025(reshape(bt4,[],1,2), reshape(b4,[],1,2), struct('fs',fs,'smGL1',1,'nOctSm',3,'norm',false));
         r.pbc_sm0   = mckenzie2025(reshape(bt4,[],1,2), reshape(b4,[],1,2), struct('fs',fs,'smGL1',0));
         r.pbc_sm0_swap = mckenzie2025(reshape(b4,[],1,2), reshape(bt4,[],1,2), struct('fs',fs,'smGL1',0));
         r.pbc_o3aio = mckenzie2025(reshape(bt3,[],1,2), reshape(b3,[],1,2), struct('fs',fs,'smGL1',0));
+        tt(4) = tt(4) + toc(t1); t1 = tic;
         lm = loc_metrics(x, st, fs);
         r.loc_peaks7 = lm.peaks7;  r.loc_ds = lm.ds;  r.loc_map = lm.map;  r.loc_horiz7 = lm.horiz7;
+        tt(3) = tt(3) + toc(t1); t1 = tic;
         R = [R; r]; %#ok<AGROW>
     end
-    fprintf('pair %d/%d (%d->%d) %.1fs\n', p, size(pairs,1), io, it, toc(t0));
+    fprintf('pair %d/%d (%d->%d) %.1fs [lac %.1f tom %.1f render %.1f pbc %.1f]\n', p, size(pairs,1), io, it, toc(t0), tt);
     save(outFile, 'R');
 end
 end

@@ -9,6 +9,7 @@ function srir_new = lac_extrap(srir_orig, fs, pos_src_orig, pos_list_orig, pos_s
 %                  utils/beam_filter.m on every window, incl. the DS)
 %  opt.beta, opt.sigma : beam_filter parameters (default 0.8, 1.2)
 %  opt.subspace  : true (paper) | false
+%  opt.decomp    : {srir_direct, srir_resid} precomputed by lac_decomp (optional, speed only)
 if nargin < 7; opt = struct(); end
 if ~isfield(opt, 'beam');     opt.beam = false;     end
 if ~isfield(opt, 'beta');     opt.beta = 0.8;       end
@@ -28,7 +29,9 @@ ds_start_samp = delay_DS_orig_meas - 0.001*fs;
 ds_end_samp   = ds_start_samp + 0.004*fs;
 dir_DS_meas_orig = doa_iv(srir_orig(ds_start_samp:ds_end_samp, :));
 
-if opt.subspace
+if opt.subspace && isfield(opt, 'decomp') && ~isempty(opt.decomp)
+    srir_direct = opt.decomp{1};  srir_resid = opt.decomp{2};   % precomputed (same as below)
+elseif opt.subspace
     blockLenSmp = 32;  hopSizeSmp = blockLenSmp/8;  kappa = 2.5;
     numBlocksGsvSumAvg       = 32;
     residualEstimateLengthMs = 20;
