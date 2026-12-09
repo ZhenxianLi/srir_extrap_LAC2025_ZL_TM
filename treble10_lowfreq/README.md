@@ -50,6 +50,12 @@ W 通道 NMSE 中位数（dB，越低越好）：
    和 Arni 上“125 Hz 以下保留原始 SRIR 最好”一致。低频改为只移直达声（x250ds）比保留原始更差。
 5. **250 Hz 以上任何方法在 ≥ 0.5 m 都做不到 NMSE < 0 dB**，和仿真一致：中高频只能谈能量与方向层面的准确度。
 
+## 补充分析（`results_treble10/summary.md` 末尾 Q1–Q3）
+- **Q1 逐房间看 1 kHz 以上**：gf20 在 10 个房间、3 个距离上胜过不外推的比例都在 91–100%，最低是 Room4（带走廊客厅，遮挡最多），NMSE 中位数改善 0.3–2.0 dB。
+- **Q2 按施罗德频率分**：10 个房间 f_S 都在 180–450 Hz，63/125 Hz 全在模态区。按房间标注后，模态区频带 gf20 只赢 60%，加 125 Hz 分频升到 70%；
+  扩散区频带 gf20 赢 94%，分频不影响。f_S < 250 Hz 和 ≥ 250 Hz 两组房间里 125 Hz 分频都把 125 Hz 胜率提到约 70–75%。
+- **Q3 衍射区**：被遮挡点对的误差绝对值和无遮挡差不多（NMSE 相差 1 dB 以内），但外推收益变小：1 kHz 改善从约 0.9 dB 降到约 0.4 dB。
+
 ## 运行（Windows，数据放仓库外）
 ```
 python -m venv F:\srir_work\venv; F:\srir_work\venv\Scripts\pip install numpy scipy matplotlib soundfile pyarrow huggingface_hub

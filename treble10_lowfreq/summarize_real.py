@@ -86,3 +86,77 @@ for r in rooms:
     L.append(f'| {r} | ' + ' | '.join(cells) + ' |')
 open(f'{R}/summary.md', 'w', encoding='utf8').write('\n'.join(L) + '\n')
 print('\n'.join(L))
+
+
+# ---------------------------------------------------------------- extra analyses (coordinator questions)
+def fschroeder(r):
+    try:
+        return 2000 * np.sqrt(float(K[r]['T30']) / float(K[r]['volume']))
+    except Exception:
+        return float('nan')
+
+
+FS_R = {r: fschroeder(r) for r in rooms}
+X = []
+X += ['\n## Q1: >= 1 kHz, does geometry-free extrapolation beat no-extrapolation in every room?\n',
+      'Share of pairs where W-NMSE is lower than `none` (%), pooled over 1k/2k/4k bands; and median NMSE gain (dB, none minus method).\n',
+      '| room | f_S Hz | gf20 0.5 m | gf20 1.0 m | gf20 1.5 m | gain 0.5 / 1.0 / 1.5 dB | gf20_x125 0.5 m |', '|---|---|---|---|---|---|---|']
+hb = [b for b in bands if int(b) >= 1000]
+for r in rooms:
+    cells, gains = [], []
+    for d in dists:
+        n = np.array([[p[b]['nmse_w'] for b in hb] for p in D[r][d]['none']])
+        g = np.array([[p[b]['nmse_w'] for b in hb] for p in D[r][d]['gf20']])
+        cells.append(f'{100 * (g < n).mean():.0f}'); gains.append(f'{np.median(n - g):.1f}')
+    n = np.array([[p[b]['nmse_w'] for b in hb] for p in D[r]['0.5']['none']])
+    x = np.array([[p[b]['nmse_w'] for b in hb] for p in D[r]['0.5']['gf20_x125']])
+    X.append(f'| {r} | {FS_R[r]:.0f} | ' + ' | '.join(cells) + ' | ' + ' / '.join(gains) + f' | {100 * (x < n).mean():.0f} |')
+
+
+def pool(rs, d, m, b, key='nmse_w'):
+    return np.array([p[b][key] for r in rs for p in D[r][d][m]])
+
+
+X += ['\n## Q2: low frequencies relative to each room\'s Schroeder frequency\n',
+      'Every room has f_S = 180-450 Hz, so 63 and 125 Hz are always in the modal region. Rooms are split into '
+      'f_S < 250 Hz (larger / drier: ' + ', '.join(r for r in rooms if FS_R[r] < 250) + ') and f_S >= 250 Hz (small / reverberant: '
+      + ', '.join(r for r in rooms if FS_R[r] >= 250) + '). Cells: median W-NMSE dB (share of pairs beating `none`, %).\n']
+ML = ['none', 'sdm_eq', 'gf20', 'gf20_x125', 'gf20_x250']
+for grp, rs in (('f_S < 250 Hz', [r for r in rooms if FS_R[r] < 250]), ('f_S >= 250 Hz', [r for r in rooms if FS_R[r] >= 250])):
+    X += [f'\n### {grp}\n', '| dist | band | ' + ' | '.join(ML) + ' |', '|' + '---|' * (len(ML) + 2)]
+    for d in dists:
+        for b in ('63', '125', '250'):
+            base = pool(rs, d, 'none', b)
+            cells = []
+            for m in ML:
+                v = pool(rs, d, m, b)
+                cells.append(f'{np.median(v):.1f}' + ('' if m == 'none' else f' ({100 * (v < base).mean():.0f})'))
+            X.append(f'| {d} | {b} | ' + ' | '.join(cells) + ' |')
+# band below vs above room's f_S, pooled over all bands
+X += ['\n### All bands, labelled per room as modal (band centre < f_S) or diffuse (>= f_S)\n',
+      'Share of pairs beating `none` (%), pooled over bands and distances.\n',
+      '| region | n | ' + ' | '.join(ML[1:]) + ' |', '|' + '---|' * (len(ML) + 1)]
+for lab, cond in (('modal', lambda fc, fs: fc < fs), ('diffuse', lambda fc, fs: fc >= fs)):
+    wins = {m: [] for m in ML[1:]}; n = 0
+    for r in rooms:
+        for b in bands:
+            if not cond(int(b), FS_R[r]): continue
+            for d in dists:
+                base = np.array([p[b]['nmse_w'] for p in D[r][d]['none']]); n += len(base)
+                for m in ML[1:]:
+                    wins[m] += list(np.array([p[b]['nmse_w'] for p in D[r][d][m]]) < base)
+    X.append(f'| {lab} | {n} | ' + ' | '.join(f'{100 * np.mean(wins[m]):.0f}' for m in ML[1:]) + ' |')
+
+X += ['\n## Q3: diffraction zone (direct path shadowed by furniture) vs clear line of sight\n',
+      'Median W-NMSE dB and median |band level error| dB of `none` and `gf20_x125`; shadowed = origin or target direct sound >= 6 dB below 1/r.\n',
+      '| dist | subset | n | NMSE none 63/125/250/1k/4k | NMSE gf20_x125 | abs dL none | abs dL gf20_x125 |', '|---|---|---|---|---|---|---|']
+SB = ['63', '125', '250', '1000', '4000']
+for d in dists:
+    for lab, mask in (('clear', False), ('shadowed', True)):
+        a = arr(d, 'none', 'nmse_w', mask=mask); g = arr(d, 'gf20_x125', 'nmse_w', mask=mask)
+        la = arr(d, 'none', 'dL', abs, mask=mask); lg = arr(d, 'gf20_x125', 'dL', abs, mask=mask)
+        ix = [bands.index(b) for b in SB]
+        f = lambda v: ' / '.join(f'{x:.1f}' for x in np.median(v, 0)[ix])
+        X.append(f'| {d} | {lab} | {len(a)} | {f(a)} | {f(g)} | {f(la)} | {f(lg)} |')
+open(f'{R}/summary.md', 'a', encoding='utf8').write('\n'.join(X) + '\n')
+print('\n'.join(X))
