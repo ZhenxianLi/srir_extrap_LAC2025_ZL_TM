@@ -1,4 +1,4 @@
-function run_pbc_repro(chunk, nChunks, pairSel, outDir)
+function run_pbc_repro(chunk, nChunks, pairSel, outDir, methods)
 %RUN_PBC_REPRO  Evaluate orig / LAC / branch-beam / Tom-version extrapolation
 %  on Arni 6DoF (50 % absorbers) position pairs with RMS, PBC-2 and
 %  localisation measures. Results go to outDir/chunk_<k>.mat.
@@ -8,7 +8,8 @@ if nargin < 1; chunk = 1; end
 if nargin < 2; nChunks = 1; end
 if nargin < 3 || isempty(pairSel); pairSel = 'all'; end
 here = fileparts(mfilename('fullpath'));
-if nargin < 4; outDir = fullfile(here, 'results'); end
+if nargin < 4 || isempty(outDir); outDir = fullfile(here, 'results'); end
+if nargin < 5 || isempty(methods); methods = {'orig', 'lac', 'lac_beam', 'tom_full', 'tom_nodir', 'tom_bare'}; end
 if ~isfolder(outDir); mkdir(outDir); end
 cfg = repro_paths();
 SOFAstart;  set(0, 'DefaultFigureVisible', 'off');
@@ -37,7 +38,6 @@ pairs = pairs(edges(chunk)+1:edges(chunk+1), :);      % contiguous block: few di
 if nChunks > 1; maxNumCompThreads(2); end
 decompCache = cell(nMeas, 1);
 
-methods = {'orig', 'lac', 'lac_beam', 'tom_full', 'tom_nodir', 'tom_bare'};
 dirDir = fileparts(which('LS_directivity_Calibrated_GENELEC_8331A.sofa'));
 R = struct([]);
 outFile = fullfile(outDir, sprintf('chunk_%02d_of_%02d.mat', chunk, nChunks));
@@ -51,15 +51,23 @@ for p = 1:size(pairs, 1)
     out.orig = so;
     if isempty(decompCache{io}); decompCache{io} = lac_decomp(so, fs); end
     out.lac = lac_extrap(so, fs, SP(io,:), LP(io,:), SP(it,:), LP(it,:), struct('dim_room', dim_room, 'decomp', {decompCache{io}}));
+    if any(strcmp(methods,'lac_beam'))
     out.lac_beam = lac_extrap(so, fs, SP(io,:), LP(io,:), SP(it,:), LP(it,:), struct('dim_room', dim_room, 'beam', true, 'decomp', {decompCache{io}}));
+    end
     tt(1) = toc(t1); t1 = tic;
     prev = pwd; cd(dirDir);
     try
+    if any(strcmp(methods,'tom_full'))
         out.tom_full  = fitlen(evalc_wrap(@() extrapolate_srir_180526(so, fs, 2, src_rec, dim_room, struct())), so);
+    end
+    if any(strcmp(methods,'tom_nodir'))
         out.tom_nodir = fitlen(evalc_wrap(@() extrapolate_srir_180526(so, fs, 2, src_rec, dim_room, ...
             struct('src_directivity_DS', false, 'src_directivity_ERs', false))), so);
+    end
+    if any(strcmp(methods,'tom_bare'))
         out.tom_bare  = fitlen(evalc_wrap(@() extrapolate_srir_180526(so, fs, 2, src_rec, dim_room, ...
             struct('src_directivity_DS', false, 'src_directivity_ERs', false, 'beamform_extract', false))), so);
+    end
     catch ME
         cd(prev); rethrow(ME);
     end

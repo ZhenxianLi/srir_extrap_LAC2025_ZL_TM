@@ -6,20 +6,30 @@ Date: 2026-12-10. Data: Arni 6DoF SRIRs, 50 % absorbers, 4th order, 21 measureme
 ## Result in one paragraph / 一段话结论
 
 Tom's own code (`extrapolate_srir_180526`, all flags on: sharp single beam,
-source directivity for DS and first-order reflections, no subspace split) does
-reproduce his improvement factors **when the pairs only use receivers 1-5**
-(the row at y = 1.3 m, in front of the loudspeakers). There the ratios to "no
-extrapolation" are RMS 0.32, PBC-2 0.41, localisation 0.30-0.35, against Tom's
-0.25 / 0.38 / 0.36; LAC gives 0.60 / 0.66 / 0.54-0.60 against Tom's 0.53 / 0.76 / 0.64.
-With receivers 6-7 (y = 4.75 m, behind the loudspeakers, which face -y) in the
-pair, Tom's method is only marginally better than doing nothing (PBC-2 ratio 0.98),
-and for origins R6/R7 its colouration is worse than LAC. Over all 420 pairs the
-ratios fall to 0.58 / 0.68 / 0.43. The branch's beamforming (LAC + beam_filter,
-SH normalisation fixed) is still slightly worse than plain LAC (beats it on
-PBC-2 in 34 % of pairs).
+source directivity for DS and first-order reflections, no subspace split)
+reproduces his improvement factors. On pairs that only use receivers 1-5 (the row
+at y = 1.3 m, in front of the loudspeakers) the ratios to "no extrapolation" are
+RMS 0.32, PBC-2 0.41, localisation 0.30-0.35, against Tom's 0.25 / 0.38 / 0.36;
+LAC gives 0.60 / 0.66 / 0.54-0.60 against Tom's 0.53 / 0.76 / 0.64. Over all 420
+pairs Tom's version gives 0.37 / 0.47 / 0.37-0.42 and beats LAC on PBC-2 in 94 %
+of pairs. Most of the gain comes from source directivity. The branch's
+beamforming (LAC + beam_filter, SH normalisation fixed) is still slightly worse
+than plain LAC (beats it on PBC-2 in 34 % of pairs).
 
-Tom 原版代码在只用 1-5 号接收点（扬声器正前方那一排）的位置对上，能复现他邮件里的改进比例；
-一旦涉及扬声器背后的 6、7 号接收点，指向性修正失效，整体比例就降到约一半。分支波束法修完仍略差于 LAC。
+Tom 原版代码能复现他邮件里的改进比例：前排（1-5 号接收点）0.32 / 0.41 / 0.30-0.35，
+全部 420 对 0.37 / 0.47 / 0.37-0.42，染色上 94% 的位置对优于 LAC。收益主要来自声源指向性。
+分支波束法修完仍略差于 LAC。
+
+**Correction (v2).** A first run (`results_v1_singlestart_fit/`) suggested that the
+directivity step fails for receivers 6-7 behind the loudspeakers. That was an
+artifact of our `fmincon` stand-in: a single-start `fminsearch` fell into a resonant
+local optimum (Q ~ 9, fc = 100 Hz, 10-15x larger fit error) for off-axis angles
+>= 120 deg, boosting the high frequencies of rear direct sounds by up to ~20 dB.
+`shims/fmincon.m` is now multi-start and matches a grid search at all angles
+(`exp_shelf_fit.m`). `exp_directivity_parts.m` showed the error came from the DS
+directivity, not the first-order reflections. The non-directivity methods
+(`lac_beam`, `tom_nodir`, `tom_bare`) do not use the fit, so their v1 values are
+reused (`results/chunk_v1_methods_without_fit.mat`).
 
 ## Main table (means; ratio to orig in brackets)
 
@@ -38,13 +48,20 @@ strongest PWD peak (`loc_ds`); `loc_map` = mean |dB| difference of PWD maps.
 | | Tom, no beam, no dir. | 2.84 (0.89) | 71.7 (0.86) | 31.5 (0.40) | 2.38 (0.61) |
 | all 420 | orig | 2.90 | 78.7 | 91.9 | 3.58 |
 | | LAC | 2.53 (0.87) | 66.1 (0.84) | 49.1 (0.53) | 3.12 (0.87) |
-| | Tom full | 1.68 (0.58) | 53.4 (0.68) | 39.6 (0.43) | 1.53 (0.43) |
+| | branch beam | 2.63 (0.91) | 68.2 (0.87) | 54.7 (0.59) | 3.20 (0.89) |
+| | Tom full | **1.07 (0.37)** | **37.4 (0.47)** | **38.3 (0.42)** | **1.34 (0.37)** |
+| | Tom, no directivity | 2.20 (0.76) | 59.8 (0.76) | 52.7 (0.57) | 2.97 (0.83) |
 | pairs touching R6/R7 (210) | orig | 2.60 | 74.6 | 105.0 | 3.23 |
 | | LAC | 3.12 (1.20) | 77.3 (1.04) | 55.3 (0.53) | 3.88 (1.20) |
-| | Tom full | 2.33 (0.90) | 73.0 (0.98) | 51.5 (0.49) | 1.88 (0.58) |
+| | Tom full | 1.12 (0.43) | 40.9 (0.55) | 49.0 (0.47) | 1.50 (0.47) |
 
-Full tables (all metrics, all subsets): `results/summary.md`; per-origin means and
-win rates: `results/per_origin.txt`.
+Win rates over 420 pairs, Tom full vs LAC: RMS 85 %, PBC-2 94 %, loc_map 85 %, loc_ds 56 %.
+Full tables (all metrics, all subsets): `results/summary.md`; per-origin means:
+`results/per_origin.txt`.
+
+Note that LAC is *worse than no extrapolation* on pairs touching R6/R7 (RMS 1.20,
+PBC-2 1.04): it keeps the on-axis spectrum when the listener moves behind the
+loudspeaker. Directivity removes this.
 
 ## What still differs from Tom's numbers
 
@@ -56,7 +73,9 @@ win rates: `results/per_origin.txt`.
 * **Localisation metric.** Unknown. `loc_ds` and `loc_map` give ratios close to his;
   the 7-peak and horizontal measures barely change between methods.
 * **Directivity fit.** No Optimization Toolbox here, so `fmincon` in `ir2lowpass` is
-  replaced by a bounded `fminsearch` (`shims/fmincon.m`); fitted shelves can differ slightly.
+  replaced by a bounded multi-start `fminsearch` (`shims/fmincon.m`). It reaches the
+  grid-search optimum at every angle; MATLAB's `fmincon` from Tom's start point might
+  still land elsewhere at large angles.
 * **Room geometry correction.** Tom's driver script (not in the student repo) applies a
   room-geometry correction before calling the function; we use the nominal 7.87 x 5.75 x 2.91 m room.
 
@@ -73,16 +92,17 @@ win rates: `results/per_origin.txt`.
   `load_ambisonic_configuration` default); Tom/student use order 4 without ILD optimisation.
   For PBC-2 with smGL1 = 0 this made little difference (`pbc_sm0` vs `pbc_o3aio`), but the
   smGL1 setting does (0 vs 1 changes all values by ~15 points).
-* The directivity model fails behind the loudspeaker: for origins at R6/R7 Tom's method raises
-  PBC-2 to ~110 for S2/S3. Mirroring this, Arni's SourceView handling (`-90 deg` manual
-  correction in Tom's code) deserves a check.
+* The first-order-reflection directivity in Tom's code changes PBC-2 by < 1 point
+  (`exp_directivity_parts.m`); the DS directivity does all the work. Its reflection
+  angle uses the arrival direction at the receiver rather than the emission direction
+  from the source, which would matter only if the ER part were made stronger.
 
 ## How to run
 
 ```
 cd F:\srir_work\bf
 "C:\Program Files\MATLAB\R2025a\bin\matlab.exe" -batch "addpath('matlab_pbc_repro'); addpath('utils'); setupPaths(); make_decoder(pwd,4,0); make_decoder(pwd,3,1);"   % once, needs Phased Array (delayseq)
-"C:\Program Files\MATLAB\R2026a\bin\matlab.exe" -batch "addpath('matlab_pbc_repro'); run_pbc_repro(k, 4, 'all')"      % k = 1..4 in parallel, ~1 h
+"C:\Program Files\MATLAB\R2026a\bin\matlab.exe" -batch "addpath('matlab_pbc_repro'); run_pbc_repro(k, 4, 'all')"      % k = 1..4 in parallel, ~1.5 h
 "C:\Program Files\MATLAB\R2026a\bin\matlab.exe" -batch "addpath('matlab_pbc_repro'); summarize_pbc_repro(); per_origin_table"
 ```
 
